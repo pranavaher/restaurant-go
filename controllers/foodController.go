@@ -41,14 +41,59 @@ func GetFoods() gin.HandlerFunc {
 		startIndex := (page - 1) * recordPerPage
 		startIndex, err = strconv.Atoi(c.Query("startIndex"))
 
-		matchStage := bson.D{{Key: "$match", Value: bson.D{{}}}}
+		matchStage := bson.D{
+			{
+				Key:   "$match",
+				Value: bson.D{{}},
+			},
+		}
 
-		groupStage := bson.D{{Key: "$group", Value: bson.D{{Key: "_id", Value: bson.D{{Key: "_id", Value: "null"}}}, {Key: "total_count", Value: bson.D{{Key: "$sum", Value: 1}}}, {Key: "data", Value: bson.D{{Key: "$push", Value: "$$ROOT"}}}}}}
+		groupStage := bson.D{
+			{
+				Key: "$group",
+				Value: bson.D{
+					{
+						Key: "_id",
+						Value: bson.D{
+							{
+								Key:   "_id",
+								Value: "null",
+							},
+						},
+					},
+					{
+						Key: "total_count",
+						Value: bson.D{
+							{
+								Key:   "$sum",
+								Value: 1,
+							},
+						},
+					},
+					{
+						Key: "data",
+						Value: bson.D{
+							{
+								Key:   "$push",
+								Value: "$$ROOT",
+							},
+						},
+					},
+				},
+			},
+		}
+
 		projectStage := bson.D{
 			{
 				Key: "$project", Value: bson.D{
-					{Key: "_id", Value: 0},
-					{Key: "total_count", Value: 1},
+					{
+						Key:   "_id",
+						Value: 0,
+					},
+					{
+						Key:   "total_count",
+						Value: 1,
+					},
 					{
 						Key: "food_items",
 						Value: bson.D{
@@ -62,16 +107,20 @@ func GetFoods() gin.HandlerFunc {
 			},
 		}
 
-		result, err := foodCollection.Aggregate(ctx, mongo.Pipeline{
-			matchStage, groupStage, projectStage})
+		result, err := foodCollection.Aggregate(ctx, mongo.Pipeline{matchStage, groupStage, projectStage})
+
 		defer cancel()
+
 		if err != nil {
 			c.JSON(http.StatusInternalServerError, gin.H{"error": "error occured while listing food items"})
 		}
+
 		var allFoods []bson.M
+
 		if err = result.All(ctx, &allFoods); err != nil {
 			log.Fatal(err)
 		}
+
 		c.JSON(http.StatusOK, allFoods[0])
 	}
 }
@@ -79,14 +128,18 @@ func GetFoods() gin.HandlerFunc {
 func GetFood() gin.HandlerFunc {
 	return func(c *gin.Context) {
 		var ctx, cancel = context.WithTimeout(context.Background(), 100*time.Second)
+
 		foodId := c.Param("food_id")
 		var food models.Food
 
 		err := foodCollection.FindOne(ctx, bson.M{"food_id": foodId}).Decode(&food)
+
 		defer cancel()
+
 		if err != nil {
 			c.JSON(http.StatusInternalServerError, gin.H{"error": "error occured while fetching the food item"})
 		}
+
 		c.JSON(http.StatusOK, food)
 	}
 }
@@ -103,31 +156,41 @@ func CreateFood() gin.HandlerFunc {
 		}
 
 		validationErr := validate.Struct(food)
+
 		if validationErr != nil {
 			c.JSON(http.StatusBadRequest, gin.H{"error": validationErr.Error()})
 			return
 		}
+
 		err := menuCollection.FindOne(ctx, bson.M{"menu_id": food.Menu_id}).Decode(&menu)
+
 		defer cancel()
+
 		if err != nil {
 			msg := fmt.Sprintf("menu was not found")
 			c.JSON(http.StatusInternalServerError, gin.H{"error": msg})
 			return
 		}
+
 		food.Created_at, _ = time.Parse(time.RFC3339, time.Now().Format(time.RFC3339))
 		food.Updated_at, _ = time.Parse(time.RFC3339, time.Now().Format(time.RFC3339))
+
 		food.ID = primitive.NewObjectID()
 		food.Food_id = food.ID.Hex()
+
 		var num = toFixed(*food.Price, 2)
 		food.Price = &num
 
 		result, insertErr := foodCollection.InsertOne(ctx, food)
+
 		if insertErr != nil {
 			msg := fmt.Sprintf("Food item was not created")
 			c.JSON(http.StatusInternalServerError, gin.H{"error": msg})
 			return
 		}
+
 		defer cancel()
+
 		c.JSON(http.StatusOK, result)
 	}
 }
@@ -193,7 +256,10 @@ func UpdateFood() gin.HandlerFunc {
 			ctx,
 			filter,
 			bson.D{
-				{Key: "$set", Value: updateObj},
+				{
+					Key:   "$set",
+					Value: updateObj,
+				},
 			},
 			&opt,
 		)
@@ -203,6 +269,7 @@ func UpdateFood() gin.HandlerFunc {
 			c.JSON(http.StatusInternalServerError, gin.H{"error": msg})
 			return
 		}
+
 		c.JSON(http.StatusOK, result)
 	}
 }
